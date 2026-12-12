@@ -47,6 +47,20 @@ public final class OverlayService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private FloatingPanel panel;
     private boolean opening;
+    private long launchDeadline;
+    private final Runnable waitForLauncher = new Runnable() {
+        @Override public void run() {
+            // WebView's first initialization must run on the main thread. Give
+            // the launching activity time to acknowledge focus loss and stop.
+            // A window that stays visible in multi-window mode must not block
+            // opening indefinitely.
+            if (MainActivity.isVisible() && android.os.SystemClock.uptimeMillis() < launchDeadline) {
+                main.postDelayed(this, 80);
+            } else {
+                main.postDelayed(openPanel, 100);
+            }
+        }
+    };
     private final Runnable openPanel = () -> {
         opening = false;
         if (!Settings.canDrawOverlays(this)) {
@@ -83,6 +97,7 @@ public final class OverlayService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction()) || !Settings.canDrawOverlays(this)) {
+            main.removeCallbacks(waitForLauncher);
             main.removeCallbacks(openPanel);
             opening = false;
             stopSelf();
@@ -94,10 +109,9 @@ public final class OverlayService extends Service {
         } else if (!opening) {
             try {
                 foreground(false);
-                // WebView construction must run on the UI thread. Allow the launcher
-                // to handle focus loss before a slow first-time WebView startup.
                 opening = true;
-                main.postDelayed(openPanel, 450);
+                launchDeadline = android.os.SystemClock.uptimeMillis() + 6000;
+                main.post(waitForLauncher);
             } catch (RuntimeException e) {
                 fail("请检查悬浮窗权限和后台运行限制");
             }
@@ -207,6 +221,7 @@ public final class OverlayService extends Service {
     }
 
     @Override public void onDestroy() {
+        main.removeCallbacks(waitForLauncher);
         main.removeCallbacks(openPanel);
         unregisterReceiver(screenOff);
         current = null;

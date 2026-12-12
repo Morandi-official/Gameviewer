@@ -28,6 +28,21 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static com.morandi.gameviewer.Ui.*;
 
 public final class MainActivity extends Activity {
+    // The launcher and overlay share the main looper. Count started activities
+    // without retaining their windows in the long-running service.
+    private static int visible;
+    static boolean isVisible() { return visible > 0; }
+
+    @Override protected void onStart() {
+        super.onStart();
+        visible++;
+    }
+
+    @Override protected void onStop() {
+        visible--;
+        super.onStop();
+    }
+
     private TextView status;
     private Button launch, stop;
 
