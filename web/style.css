@@ -332,3 +332,16 @@ input::placeholder { color:#82958d; font-size:14px; font-weight:400; }
   .overlay .inputRow { margin:3px 0; }
   .overlay .tabs button { height:25px; }
 }
+/* Older system WebViews (including the Android 11 AOSP image) support gap in
+   Grid but not in Flexbox. Keep touch labels and multiple ranks separate. */
+@supports not (inset:0) {
+  .tabs button + button { margin-left:7px; }
+  .handlabel span,.notice p,.actions button + button,.player span { margin-left:5px; }
+  .inputRow > button,.tool > span { margin-left:3px; }
+  .board .trick { min-width:54px; margin-left:5px; }
+  .board .trick.dense { min-width:100px; }
+  .suggesting .actions button { padding:0 7px; }
+  @media (max-width:340px) {
+    .tabs button + button { margin-left:4px; }
+  }
+}
