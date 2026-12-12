@@ -63,6 +63,10 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
+      - name: Install emulator runtime libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libpulse0 libx11-xcb1 libxi6 libglu1-mesa libxkbcommon0
       - name: Open a floating window on Android 14
         shell: bash
         run: |
