@@ -152,7 +152,11 @@ final class FloatingPanel {
             android.graphics.Insets safe = metrics.getWindowInsets().getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             bounds.set(metrics.getBounds());
-            bounds.inset(safe);
+            // Rect.inset(Insets) is not a public method on Android 11.
+            bounds.left += safe.left;
+            bounds.top += safe.top;
+            bounds.right -= safe.right;
+            bounds.bottom -= safe.bottom;
         } else {
             Point size = new Point();
             windows.getDefaultDisplay().getRealSize(size);
