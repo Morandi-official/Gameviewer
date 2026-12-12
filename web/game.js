@@ -47,12 +47,15 @@
     if (start) next.turn = landlord;
     return validate(next);
   }
-  function count(s, seat, n) {
-    check(['prev', 'next'].includes(seat), '玩家位置有误');
+  function remainingLimit(s, seat) {
     const known = s.log.filter(e => e.seat === seat).reduce((a, e) => a + e.cards.length, 0);
     const initial = s.played.length - s.log.reduce((a, e) => a + e.cards.length, 0);
-    const max = limit(seat, s.landlord) - known - (s.initialLeader === seat ||
-      (!s.log.length && s.leader === seat) ? initial : 0);
+    const firstSeat = s.log.length ? s.initialLeader : s.leader;
+    return limit(seat, s.landlord) - known - (firstSeat === seat ? initial : 0);
+  }
+  function count(s, seat, n) {
+    check(['prev', 'next'].includes(seat), '玩家位置有误');
+    const max = remainingLimit(s, seat);
     check(n >= 1 && n <= max, name[seat] + '余牌范围为 1 至 ' + max + ' 张');
     return validate({ ...s, [seat]: n, demo: false });
   }
@@ -95,7 +98,7 @@
     const s = snapshot(blank('prev'), { hand: '3344567899TTQQA2X', target: '88', leader: 'prev' });
     return { ...s, demo: true };
   }
-  const api = { blank, demo, count, snapshot, play, validate, name, limit };
+  const api = { blank, demo, count, snapshot, play, validate, name, limit, remainingLimit };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Game = api;
 })(globalThis, typeof module !== 'undefined' ? require('./engine.js') : globalThis.DDZ);

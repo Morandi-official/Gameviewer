@@ -214,3 +214,15 @@ test('75 complete self-play games preserve the deck and finish without an invali
     assert.equal(parse(played + hands.join('')), deck);
   }
 });
+
+test('do not hand an opponent a free final lead when a reply is possible', () => {
+  const state = { hand: '334', target: '3', leader: 'next', landlord: 'me', next: 1, prev: 5 };
+  assert.equal(suggest(state)[0].cards, '4');
+  assert.equal(suggest({ ...state, landlord: 'next' })[0].cards, '4');
+  assert.equal(suggest({ ...state, landlord: 'prev' })[0].cards, '');
+});
+
+test('break a straight to avoid conceding the last lead', () => {
+  const state = { hand: '34567', target: '3', landlord: 'next', leader: 'next', next: 1, prev: 7 };
+  assert.equal(suggest(state)[0].cards,'7');
+});

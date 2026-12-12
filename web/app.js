@@ -55,10 +55,12 @@
   }
   function refresh() {
     suggestions = [];
+    let issue;
     if (state.hand && !state.winner && state.turn === 'me') {
-      try { suggestions = DDZ.suggest(state); } catch (e) { toast(e.message); }
+      try { suggestions = DDZ.suggest(state); } catch (e) { issue = e.message; }
     }
     render();
+    if (issue) toast(issue);
   }
   function commit(next, keepDraft = false) {
     edits.push(state);
@@ -97,13 +99,15 @@
       label + '<span class="role' + (lord ? ' lord' : '') + '">' + (lord ? '地主' : '农民') + '</span></div>' +
       '<div class="counter">' + b('less:' + seat, icon('minus'), '', !!state.winner || state[seat] <= 1, label + '余牌减一') +
       '<strong>' + state[seat] + '</strong>' + b('more:' + seat, icon('plus'), '', !!state.winner ||
-        state[seat] >= Game.limit(seat, state.landlord), label + '余牌加一') + '</div></div></div>';
+        state[seat] >= Game.remainingLimit(state, seat), label + '余牌加一') + '</div></div></div>';
   }
   // A placeholder suit is decorative. A repeated rank gets a different suit.
   function cards(text, kind, selected = '') {
     const list = [...text].reverse();
+    const dense = kind !== 'mine' && text.length > (kind === 'trick' ? 5 : 3);
+    const extra = (dense ? ' dense' : '') + (text.length >= 8 ? ' many' : '');
     const used = {};
-    return '<div class="cards ' + kind + '" style="--n:' + Math.max(1, list.length - 1) + '">' +
+    return '<div class="cards ' + kind + extra + '" style="--n:' + Math.max(1, list.length - 1) + '">' +
       list.map((c, i) => {
         const count = used[c] || 0;
         used[c] = count + 1;
@@ -126,7 +130,7 @@
     else if (s.target) middle = '<div>' + name[s.leader] + '出牌 · ' + DDZ.classify(s.target).name +
       (s.passes ? ' · 已过一家' : '') + '</div>' + cards(s.target, 'trick');
     else middle = '<div class="free">' + (s.hand ? name[s.turn] + '先出牌' : '等待录入') + '</div>';
-    const preview = mode === 'play' && draft ? parsed() : suggested ? suggested.cards : '';
+    const preview = mode !== 'play' ? '' : draft ? parsed() : suggested ? suggested.cards : '';
     $('#table').innerHTML =
       '<div class="seats">' + opponent('prev') + '<div class="position"><div>' +
       icon('crown') + '地主位置</div><div class="choice">' + options + '</div></div>' + opponent('next') + '</div>' +
@@ -160,15 +164,17 @@
           '</strong>' + (i === index ? icon('check') : ''), i === index ? 'chosen' : '')).join('');
       body = '<div class="advtitle">' + title + '<span>' + (a.cards ? a.name : '过牌') + '</span>' +
         b('details', icon('down'), details ? 'rotated' : '', false, '切换建议详情') + '</div>' +
-        '<div class="result">' + (a.cards ? cards(a.cards, 'best') : '<strong class="pass">过牌</strong>') + '</div>' +
+        '<div class="result' + (a.cards.length > 3 ? ' multi' : '') + '">' + (a.cards ? cards(a.cards, 'best') : '<strong class="pass">过牌</strong>') + '</div>' +
         '<div class="reason">' + a.reason + '</div>' +
         '<div class="options">' + side + '</div>' +
+        '<div class="estimate"><span>剩余手牌</span><strong>' + (s.hand.length - a.cards.length) + ' 张</strong>' +
+        '<span>预计还需</span><strong>' + a.turns + ' 手</strong></div>' +
         '<div class="actions">' + (a.cards && s.target ? b('pass', '过牌', 'secondary') : '') +
         b('confirm', (a.cards ? '确认出牌' : '确认过牌') + icon('next'), 'primary') + '</div>';
     } else body = title + '<p>请核对牌面信息</p>';
     const log = s.log.slice(-3).reverse().map(e => '<div><span>' + name[e.seat] + '</span>' +
       '<b>' + (compact(e.cards) || '过牌') + '</b></div>').join('');
-    $('#advice').className = (details ? 'expanded ' : '') + (a && !editing ? 'suggesting' : 'info');
+    $('#advice').className = (details ? 'expanded ' : '') + (a && !editing ? 'suggesting' : 'info') + (s.winner ? ' ended' : '');
     $('#advice').innerHTML = body + (log ? '<section class="recent">' + b('history', '最近出牌' + icon('next')) + log + '</section>' : '');
   }
   function renderEntry() {
@@ -203,6 +209,7 @@
   }
   function updateKeys() {
     const current = parsed();
+    $('#entry').classList.toggle('drafted', Boolean(draft));
     $('#amount').textContent = current.length + ' 张';
     document.querySelectorAll('.keys [data-do^="key:"]').forEach(btn => {
       const c = btn.dataset.do.split(':')[1];
@@ -217,6 +224,7 @@
     if (mode === 'play') renderTable();
   }
   function render() {
+    document.body.dataset.mode = mode;
     $('#toast').hidden = true;
     renderBar();
     renderTable();
@@ -227,7 +235,7 @@
     if (mode === 'hand' || mode === 'target') {
       const changes = mode === 'hand' ? {hand:draft, start} : {target:draft, leader};
       if (mode === 'hand' && !DDZ.parse(draft)) throw Error('请先录入手牌');
-      if (mode === 'hand' && state.leader === 'me') changes.target = '';
+      if (mode === 'hand' && state.turn !== 'me') changes.target = '';
       commit(Game.snapshot(state, changes));
     } else {
       if (!DDZ.parse(draft)) throw Error('请选择要出的牌');
@@ -312,7 +320,8 @@
         '<h3>快捷键</h3><p>输入 3 至 9、10 或 T、J Q K A 2、X 小王、Y 大王，可连续输入。回车提交，Ctrl + Z 撤销上一步（输入框外）。</p>') +
         '<p>标准三人无癞子玩法。建议取决于已知牌面，不保证最优。请遵守所用平台规则。</p>' +
         b('demo','载入示例牌局','secondary') + '<small>Gameviewer 1.0.0</small>');
-    } else if (key === 'scan') window.Scanner.start(mode === 'hand' ? 'hand' : 'target');
+    } else if (key === 'scan') window.Scanner.start(mode === 'hand' ? 'hand' : 'target',
+      mode === 'hand' ? Game.limit('me', s.landlord) : mode === 'record' ? s[s.turn] : Game.limit(leader, s.landlord) - 1);
   }
   function safely(fn) {
     try { $('#toast').hidden = true; fn(); }

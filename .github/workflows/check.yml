@@ -12,6 +12,13 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.js
+      - name: Exercise the touch UI, keyboard and screenshot reader
+        env:
+          CHROMIUM: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --no-package-lock playwright@1.58.2
+          node tests/ui.browser.cjs
+          node tests/scan.browser.cjs
       - run: bash windows/build.sh
       - uses: actions/upload-artifact@v4
         with:

@@ -399,6 +399,10 @@
       if (!m) {
         score += friendLeads ? (teamSafe ? 90 : 26) : 13;
         if (urgent) score -= 115;
+        // If the only other player has passed or is on the leading side,
+        // either opponent can end the game by giving the one-card leader a free lead.
+        const losesLead = !friendLeads && left[leader] === 1 && (leader === 1 || landlord === 0);
+        if (losesLead) score -= 5000;
         if (leader === 2 && ally !== 1 && left[1] === target.size) {
           score -= 175 * finishRisk(target, unknown);
         }
@@ -406,7 +410,8 @@
         else if (friendCanFinish) {
           score += 3000;
           reason = '让只剩 1 张牌的队友直接领出收尾';
-        } else if (friendLeads) reason = '队友暂时领先，保留自己的强牌';
+        } else if (losesLead) reason = '过牌后对手可直接出完最后一张牌';
+        else if (friendLeads) reason = '队友暂时领先，保留自己的强牌';
         else reason = '保留现有组合，等下一轮再争牌权';
       } else if (m.size === hand.length) {
         score = 10000;
