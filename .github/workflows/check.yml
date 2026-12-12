@@ -77,7 +77,17 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm; fi
           sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" > /dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_4
+          if [[ ! -f "$ANDROID_AVD_HOME/test.ini" ]]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name test.ini -path "*/avd/*" -print -quit)
+            test -f "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds
           adb start-server
           emulator -version
           emulator -accel-check
