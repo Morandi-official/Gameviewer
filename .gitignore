@@ -1,0 +1,10 @@
+/dist/
+/build/
+/work/
+*.jks
+*.keystore
+*.p12
+*.pass
+.env*
+node_modules/
+.DS_Store
