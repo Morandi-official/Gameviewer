@@ -1,0 +1,44 @@
+name: Verify clients
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.js
+      - run: bash windows/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable
+          path: dist/Gameviewer-Windows-x64.zip
+      - name: Build and verify an Android test package
+        shell: bash
+        run: |
+          export GV_KEYSTORE="$RUNNER_TEMP/check.p12"
+          export GV_STORE_PASS="$(openssl rand -hex 16)"
+          keytool -genkeypair -storetype PKCS12 -keystore "$GV_KEYSTORE" -alias test -keyalg RSA -validity 2 -dname "CN=CI only" -storepass:env GV_STORE_PASS
+          bash android/build.sh
+  launch:
+    runs-on: windows-latest
+    needs: verify
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable
+      - name: Verify the packaged UI and advisor in WebView2
+        shell: pwsh
+        run: |
+          Expand-Archive Gameviewer-Windows-x64.zip -DestinationPath "便携 test"
+          cd "便携 test"
+          $process = Start-Process -FilePath .\Gameviewer.exe -ArgumentList --smoke-test -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path smoke-error.txt) {Get-Content smoke-error.txt}
+            throw "Gameviewer startup failed with exit code $($process.ExitCode)"
+          }
