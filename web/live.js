@@ -99,7 +99,7 @@
     $('quickHand').className = hand && hand.length > 13 ? 'crowded' : '';
     set('quickLord', '地主 · ' + names[landlord] + ' ▾');
     const targetLabel = leader === 'me' ? '我先出' : target ? names[leader] + ' ' + display(target) :
-      cur && !issue ? names[leader] + '空 · 先出' : '跟' + names[leader];
+      cur && !issue ? names[leader] + ' · 空桌' : '跟' + names[leader];
     set('quickTarget', targetLabel + ' ▾');
     set('quickToggle', status === 'requesting' ? '取消授权' : running ? '停止识牌' : '实时识牌');
     $('quickToggle').className = running ? 'reading' : '';
@@ -134,10 +134,11 @@
   }
   function chooseManual() {
     const next = snapshot;
+    const draft = !next && live() && readHand ? { hand:readHand, landlord } : null;
     stop();
     forgetReading();
     issue = '';
-    manual.edit(next);
+    manual.edit(next, draft);
     roles();
     native.resize(true);
   }
@@ -234,7 +235,7 @@
       return reject(hints[hand && hand.reason] || '等待手牌稳定…', hand && hand.cards);
     }
     if (target && (target.uncertain || (target.cards && !DDZ.classify(target.cards)))) {
-      return reject(target.reason === 'covered' ? '小窗挡住桌面牌' : '桌面不清，可切换先出', hand.cards);
+      return reject(target.reason === 'covered' ? '小窗挡住桌面牌' : '桌面不清，请框选或选先出', hand.cards);
     }
     readHand = hand.cards;
     readTarget = (target && target.cards) || '';

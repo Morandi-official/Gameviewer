@@ -144,6 +144,17 @@ async function main() {
     assert.equal(await label('quickPlay'),'系统已停止截屏');
     assert.equal(await label('quickLabel'),'');
     assert.deepEqual(await page.evaluate(() => trace),['start','stop','start']);
+    await tap('quickToggle');
+    await send('99','AK');
+    assert.match(await label('quickPlay'),/桌面不清/);
+    await tap('quickEdit');
+    await page.setViewportSize(full);
+    assert.equal(await page.inputValue('#draft'),'9 9');
+    assert.equal(await page.evaluate(() => manualGame.snapshot().hand),'QQ');
+    await page.locator('[data-do=scan]').tap();
+    await page.evaluate(() => Android.resize(false));
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    assert.ok(await page.locator('#quick').isVisible());
     assert.deepEqual(errors,[]);
     console.log('Live overlay, calibration, privacy and manual handoff passed');
   } finally { await browser.close(); }

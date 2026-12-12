@@ -12,9 +12,12 @@ npm install --ignore-scripts --no-save --no-package-lock playwright@1.58.2
 npx playwright install chromium
 node tests/ui.browser.cjs
 node tests/scan.browser.cjs
+node tests/live.browser.cjs
 ```
 
-识牌测试使用合成的 JPEG 画面，覆盖红黑点数、多种字号、大小王、重新框选、修正记忆和取消授权。不同游戏和设备需要单独核对。
+识牌测试使用合成的 JPEG 画面，覆盖红黑点数、多种字号、大小王、重新框选、修正记忆和取消授权。实时模式另测两次复核、遮挡、换牌、框选、授权中断和手动校正。不同游戏和设备需要单独核对。
+
+Android 14 模拟器测试使用 `tests/hand` 单独构建的合成牌桌。通过系统共享提示后，将六张牌切换成三张，检查小窗建议是否在同一次授权中更新，再验证停止共享、移动和缩放。模拟牌桌仅用于测试，不包含在发布包内。
 
 ## Android
 

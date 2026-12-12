@@ -360,9 +360,17 @@
     window.manualGame = {
       snapshot: () => state,
       recommendation: () => suggestions[index],
-      edit: incoming => {
-        if (incoming) commit(Game.validate(incoming));
-        else if (state.demo) commit(Game.blank());
+      edit: (incoming, partial) => {
+        if (incoming) return commit(Game.validate(incoming));
+        if (partial) {
+          // A legible hand is still useful when the table row is uncertain.
+          // Leave it as an editable draft until the user verifies it.
+          if (state.demo || state.winner) commit(Game.blank(partial.landlord));
+          mode = 'hand';
+          draft = partial.hand;
+          render();
+          toast('请核对手牌和地主位置，再点应用');
+        } else if (state.demo) commit(Game.blank());
       }
     };
   }

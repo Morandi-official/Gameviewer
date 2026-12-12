@@ -206,9 +206,30 @@ def main():
                            p.x > panel.x + dp(15) and p.y > panel.y + dp(50)
                            and p.width == panel.width and p.height == panel.height)
     swipe(moved.x + moved.width - dp(10), moved.y + moved.height - dp(10), dp(42), dp(56))
-    wait_for_panel('resized', density, lambda p:
-                   p.width > moved.width + dp(18) and p.height > moved.height + dp(25))
+    resized = wait_for_panel('resized', density, lambda p:
+                             p.width > moved.width + dp(18) and p.height > moved.height + dp(25))
     print('Android foreground service, WebView, drag and resize verified')
+    if len(sys.argv) > 2:
+        # The blue test background becomes visible through the green header.
+        # Sample its plain left margin, away from the draggable dots.
+        def blue():
+            frame = adb('exec-out', 'screencap')
+            width, height = struct.unpack_from('<II', frame)
+            pixel = (resized.y + dp(17)) * width + resized.x + dp(4)
+            return frame[4 * (pixel - width * height) + 2]
+
+        control = (resized.x + resized.width - dp(112), resized.y + dp(17))
+        before = blue()
+        tap(*control)
+        time.sleep(1)
+        screenshot('adjust')
+        tap(resized.x + resized.width // 2, resized.y + (resized.height + dp(34)) // 2)
+        time.sleep(1)
+        after = blue()
+        screenshot('opacity')
+        print(f'Opacity changed header blue channel from {before} to {after}')
+        assert after > before + 10, 'No visible transparency change'
+        tap(*control)
 
 
 if __name__ == '__main__':

@@ -94,10 +94,10 @@ public final class OverlayService extends Service {
         } else if (!opening) {
             try {
                 foreground(false);
-                // A cold WebView can take time to start. Let the service complete
-                // its start transaction before loading the view on the UI thread.
+                // WebView construction must run on the UI thread. Allow the launcher
+                // to handle focus loss before a slow first-time WebView startup.
                 opening = true;
-                main.post(openPanel);
+                main.postDelayed(openPanel, 450);
             } catch (RuntimeException e) {
                 fail("请检查悬浮窗权限和后台运行限制");
             }
