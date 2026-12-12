@@ -6,6 +6,9 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.drawable.Icon;
@@ -30,6 +33,12 @@ import java.io.ByteArrayInputStream;
 public final class OverlayService extends Service {
     private static final String CHANNEL = "overlay";
     private static final String STOP = "stop";
+    private static final String END_CAPTURE = "endCapture";
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (capture != null && capture.liveRequested()) capture.stopLive();
+        }
+    };
     private static final String HOME = "file:///android_asset/index.html?overlay=1";
     private static final String WEBVIEW_ERROR = "无法运行小窗，请更新 Android 系统 WebView 或 Chrome";
 
@@ -63,6 +72,9 @@ public final class OverlayService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        IntentFilter off = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff, off, RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screenOff, off);
         NotificationChannel channel = new NotificationChannel(CHANNEL, "悬浮窗运行状态",
                 NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
@@ -74,6 +86,9 @@ public final class OverlayService extends Service {
             main.removeCallbacks(openPanel);
             opening = false;
             stopSelf();
+        } else if (END_CAPTURE.equals(intent.getAction())) {
+            if (capture != null) capture.stopLive();
+            else if (panel == null) stopSelf();
         } else if (panel != null) {
             panel.collapse(false);
         } else if (!opening) {
@@ -95,16 +110,23 @@ public final class OverlayService extends Service {
                 PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, OverlayService.class)
                 .setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, CHANNEL)
+        boolean live = projecting && capture != null && capture.liveRequested();
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(Ui.GREEN)
                 .setContentTitle("Gameviewer · 斗地主")
-                .setContentText(projecting ? "正在截取一帧画面" : "悬浮窗已开启，点按返回设置")
+                .setContentText(live ? "实时识牌中 · 正在本机分析屏幕" : projecting ? "正在截取一帧画面" : "悬浮窗已开启，点按返回设置")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setCategory(Notification.CATEGORY_SERVICE)
-                .addAction(new Notification.Action.Builder(
+                .setCategory(Notification.CATEGORY_SERVICE);
+        if (live) {
+            PendingIntent end = PendingIntent.getService(this, 2, new Intent(this, OverlayService.class)
+                    .setAction(END_CAPTURE), PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(new Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_notification), "停止识牌", end).build());
+        }
+        Notification n = builder.addAction(new Notification.Action.Builder(
                         Icon.createWithResource(this, R.drawable.ic_notification), "关闭悬浮窗", stop).build())
                 .build();
         if (Build.VERSION.SDK_INT >= 29) {
@@ -145,7 +167,7 @@ public final class OverlayService extends Service {
 
             @Override public void onPageFinished(WebView v, String url) {
                 if (current != OverlayService.this) return;
-                v.evaluateJavascript("Boolean(window.gameviewerReady && window.DDZ && window.DDZ.suggest)",
+                v.evaluateJavascript("Boolean(window.gameviewerReady && window.liveFrame && window.DDZ && window.DDZ.suggest)",
                     result -> {
                         if (!"true".equals(result) && current == OverlayService.this) fail(WEBVIEW_ERROR);
                     });
@@ -169,6 +191,8 @@ public final class OverlayService extends Service {
         @JavascriptInterface public void minimize() { run(() -> panel.collapse(true)); }
         @JavascriptInterface public void resize(boolean expanded) { run(() -> panel.resize(expanded)); }
         @JavascriptInterface public boolean isExpanded() { return panel.isExpanded(); }
+        @JavascriptInterface public void startLive() { run(() -> capture.startLive()); }
+        @JavascriptInterface public void stopLive() { run(() -> capture.stopLive()); }
         @JavascriptInterface public void capture() { run(() -> capture.request()); }
     }
 
@@ -184,6 +208,7 @@ public final class OverlayService extends Service {
 
     @Override public void onDestroy() {
         main.removeCallbacks(openPanel);
+        unregisterReceiver(screenOff);
         current = null;
         if (capture != null) capture.destroy();
         if (panel != null) panel.destroy();

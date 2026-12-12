@@ -27,6 +27,7 @@ jobs:
           npm install --ignore-scripts --no-save --no-package-lock playwright@1.58.2
           node tests/ui.browser.cjs
           node tests/scan.browser.cjs
+          node tests/live.browser.cjs
       - run: bash windows/build.sh
       - uses: actions/upload-artifact@v6
         with:
@@ -74,6 +75,7 @@ jobs:
           export GV_STORE_PASS="$(openssl rand -hex 16)"
           keytool -genkeypair -storetype PKCS12 -keystore "$GV_KEYSTORE" -alias test -keyalg RSA -validity 2 -dname "CN=CI only" -storepass:env GV_STORE_PASS
           bash android/build.sh
+          bash tests/hand/build.sh
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm; fi
           sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" > /dev/null
@@ -100,7 +102,7 @@ jobs:
             sleep 3
           done
           test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          python3 tests/android.py dist/Gameviewer-Android.apk
+          python3 tests/android.py dist/Gameviewer-Android.apk "$RUNNER_TEMP/hand.apk"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -109,3 +111,4 @@ jobs:
             *.png
             *.log
             window.txt
+            consent.xml

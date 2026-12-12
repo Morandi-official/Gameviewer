@@ -79,10 +79,10 @@ public final class MainActivity extends Activity {
         add(page, hero, 23);
 
         add(page, label(this, "小窗使用指南", 18, INK, true), 28);
-        step(page, "1", "移动与收起", "拖动标题栏移动小窗，点减号收起。再点悬浮图标即可展开。");
-        step(page, "2", "录入牌局", "选好地主位置，点选手牌和需要压过的牌。自己领出时，只需录入手牌。");
-        step(page, "3", "截屏识牌（可选）", "每次识牌都要单独授权。小窗会暂时隐藏，截取一帧后立即停止。请核对识别结果。");
-        TextView privacy = label(this, "仅在本机分析，不上传或保存截屏。建议基于已知牌局，其他玩家的手牌仍然未知。", 13, 0xff456458, false);
+        step(page, "1", "开启实时识牌", "进入牌桌，点小窗的「实时识牌」，按系统提示授权一次。手牌稳定后自动更新建议。点「停止」或用通知栏结束本次识别。");
+        step(page, "2", "移动、缩放和调透明度", "拖标题栏移动，拖右下角改变大小。点标题栏的调节按钮设置透明度，点减号收起。收起后识牌仍在运行。");
+        step(page, "3", "让小窗避开牌面", "识别不准时，点「框选」圈出手牌或桌面牌的同一排点数。点小窗内的地主和跟牌位置可切换，点「手动」可校正。");
+        TextView privacy = label(this, "授权期间屏幕画面只在本机处理，不保存或上传截屏。切换到敏感页面前请停止识牌。建议仅供参考。", 13, 0xff456458, false);
         privacy.setBackground(panel(this, 0xffe6eee7, 14));
         int p = dp(this, 14);
         privacy.setPadding(p, p, p, p);

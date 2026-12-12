@@ -2,6 +2,7 @@
   'use strict';
   const $ = sel => document.querySelector(sel);
   const android = !!window.Android;
+  const liveCapable = android && typeof window.Android.startLive === 'function';
   const ranks = '3456789TJQKA2XY';
   const store = 'gameviewer.session.1';
   const iconPaths = {
@@ -89,6 +90,7 @@
       b('undo', icon('undo') + '<span>撤销</span>', 'tool', !edits.length, '撤销') +
       b('history', icon('history') + '<span>记录</span>', 'tool', false, '出牌记录') +
       b('help', icon('help'), 'tool', false, '使用帮助') +
+      (liveCapable ? b('liveStart', icon('scan') + '实时', 'new') : '') +
       b('new', icon('plus') + '新牌局', 'new') + '</div>';
   }
   function opponent(seat) {
@@ -261,6 +263,7 @@
   function handle(action) {
     const [key, arg] = action.split(':');
     const s = state;
+    if (key === 'liveStart') return window.beginLive();
     if (key === 'tab') {
       if (s.winner || (!s.hand && arg !== 'hand')) return;
       switchTo(arg);
@@ -316,10 +319,10 @@
       showDialog('使用帮助', '<h3>从当前局面开始</h3><p>点新牌局，选择地主位置，用加减键设置两家现在的余牌。录入手牌并应用。跟牌时，点桌面牌，选择最后出牌的一家并录入需要压过的牌。留空代表你先出。</p>' +
         '<h3>逐手跟踪</h3><p>从第一手开始时，如你是农民，可在录完手牌后点地主先出。点击确认出牌采用建议，也可以点手牌自选后打出。依次记录每一家的牌或过牌。连续两家过牌后，牌权自动回到最后出牌方。</p>' +
         '<p>重新应用手牌或桌面牌会从该局面重新计牌。点撤销可以恢复。花色只用于区分同点数的牌。</p>' +
-        (android ? '<h3>本地识牌</h3><p>点识牌，按系统提示授权一次截屏。框选同一行牌的点数，校正后再应用。不同游戏字体、遮挡和截屏限制会影响识别。</p>' :
+        (android ? '<h3>本地识牌</h3><p>点「实时」可持续分析，点「停止」结束授权。点「识牌」只截取一帧。框选同一行牌的点数，校正后再应用。不同游戏字体、遮挡和截屏限制会影响识别。</p>' :
         '<h3>快捷键</h3><p>输入 3 至 9、10 或 T、J Q K A 2、X 小王、Y 大王，可连续输入。回车提交，Ctrl + Z 撤销上一步（输入框外）。</p>') +
         '<p>标准三人无癞子玩法。建议取决于已知牌面，不保证最优。请遵守所用平台规则。</p>' +
-        b('demo','载入示例牌局','secondary') + '<small>Gameviewer 1.0.0</small>');
+        b('demo','载入示例牌局','secondary') + '<small>Gameviewer ' + (liveCapable ? '1.1.0' : '1.0.0') + '</small>');
     } else if (key === 'scan') window.Scanner.start(mode === 'hand' ? 'hand' : 'target',
       mode === 'hand' ? Game.limit('me', s.landlord) : mode === 'record' ? s[s.turn] : Game.limit(leader, s.landlord) - 1);
   }
@@ -352,6 +355,17 @@
     if (mode !== 'record') switchTo(field);
     input(cards);
   });
+  if (liveCapable) {
+    // Live results are transient. Only an explicit handoff imports a new snapshot.
+    window.manualGame = {
+      snapshot: () => state,
+      recommendation: () => suggestions[index],
+      edit: incoming => {
+        if (incoming) commit(Game.validate(incoming));
+        else if (state.demo) commit(Game.blank());
+      }
+    };
+  }
   resetEditor();
   refresh();
   window.gameviewerReady = true;

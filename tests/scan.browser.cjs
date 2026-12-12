@@ -27,28 +27,22 @@ async function main() {
 
       // Synthetic overlapping cards. Alternate black/red glyphs, render the
       // suits below, compress the type horizontally and add JPEG artifacts.
-      window.sample = ({ text, field, font, scale, y, vertical, maxCards }) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 1380 * scale;
-        canvas.height = 760 * scale;
-        const ctx = canvas.getContext('2d');
-        ctx.scale(scale, scale);
-        ctx.fillStyle = '#306055';
-        ctx.fillRect(0, 0, 1380, 760);
+      function drawRow(ctx, { text, y, font = 'bold 44px sans-serif', vertical, lifted = -1 }) {
         const step = 64;
         const x0 = (1380 - step * (text.length + 1)) / 2;
         [...text].forEach((r, i) => {
           const x = x0 + step * i;
+          ctx.save();
+          if (lifted === i) ctx.translate(0, -42);
           ctx.fillStyle = '#fffef8';
           ctx.strokeStyle = '#afafaf';
           ctx.beginPath();
           ctx.roundRect(x, y - 46, 136, 190, 10);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = i % 2 ? '#dd3435' : '#15233b';
+          ctx.fillStyle = r === 'Y' || r !== 'X' && i % 2 ? '#dd3435' : '#15233b';
           ctx.font = font;
           ctx.textAlign = 'center';
-          ctx.save();
           ctx.translate(x + step / 2, y);
           ctx.scale(.93, 1);
           if (r === 'X' || r === 'Y') {
@@ -65,8 +59,32 @@ async function main() {
           }
           ctx.restore();
         });
-        Scanner.start(field, maxCards);
-        receiveScreen(canvas.toDataURL('image/jpeg', .81));
+      }
+      function screenshot(scale, rows) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1380 * scale;
+        canvas.height = 760 * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+        ctx.fillStyle = '#306055';
+        ctx.fillRect(0, 0, 1380, 760);
+        for (const row of rows) drawRow(ctx, row);
+        return canvas.toDataURL('image/jpeg', .81);
+      }
+      window.sample = params => {
+        Scanner.start(params.field, params.maxCards);
+        receiveScreen(screenshot(params.scale, [params]));
+      };
+      window.readLive = async ({ hand = '', target = '', vertical, lifted, mask, regions, scale = 1 }) => {
+        const image = new Image();
+        image.src = screenshot(scale, [
+          { text: target, y: 248, vertical },
+          { text: hand, y: 546, vertical, lifted }
+        ]);
+        await image.decode();
+        return Scanner.readFrame(image, regions || {
+          hand: [.01, .57, .99, 1], target: [.03, .18, .97, .57]
+        }, mask);
       };
     });
     const open = async (text, options) => {
@@ -134,8 +152,59 @@ async function main() {
     assert.equal(await page.locator('.gs-wait span').innerText(), '取消授权');
     await page.locator('.gs-wait button').click();
     assert.equal(await page.locator('#gvscan').count(), 0);
+
+    // Consecutive JPEG frames on a single page must never reuse a previous
+    // hand or trick. The two rows are independent and can be masked separately.
+    const live = options => page.evaluate(opts => readLive(opts), options);
+    const hand = 'YX22AAKQQJTT99876543', short = 'YX2AAKQQJTT998763';
+    const target = '77788', corner = [0, 0, .24, .36];
+    assert.equal(hand.length, 20);
+    assert.equal(short.length, 17);
+    for (const options of [
+      { hand, target, mask: corner },
+      { hand: short, target: 'KQJT9', vertical: true },
+      { hand: '22AAKQQJTT9987654', target: '33' },
+      { hand, target: 'QQ', scale: .75 },
+      { hand: short, target: 'T', scale: .89 },
+      { hand: '32', target: 'YX', vertical: true }
+    ]) {
+      const result = await live(options);
+      for (const field of ['hand', 'target']) {
+        const row = result[field];
+        assert.equal(row.raw, options[field]);
+        assert.equal(row.cards, await page.evaluate(t => DDZ.parse(t), options[field]));
+        assert.equal(row.uncertain, false, JSON.stringify(row));
+        assert.equal(row.reason, '');
+      }
+    }
+    const blank = await live({ mask: corner });
+    assert.deepEqual(blank.hand, { raw: '', cards: '', reason: 'empty', confidence: 0, uncertain: false });
+    assert.deepEqual(blank.target, blank.hand);
+    const obscured = await live({ hand, target, mask: [.4, .5, .6, .8] });
+    assert.equal(obscured.hand.reason, 'covered');
+    assert.equal(obscured.hand.uncertain, true);
+    assert.equal(obscured.target.raw, target);
+    const hidden = await live({ hand, target, mask: [0, .1, 1, .57] });
+    assert.equal(hidden.target.reason, 'covered');
+    assert.equal(hidden.target.raw, '');
+    assert.equal(hidden.hand.raw, hand);
+    const cropped = await live({ hand, regions: { hand: [.13, .57, .99, 1] } });
+    assert.equal(cropped.hand.reason, 'cropped');
+    assert.ok(!('target' in cropped));
+    const cutJokers = await live({ hand, vertical: true, regions: { hand: [.01, .61, .99, .75] } });
+    assert.equal(cutJokers.hand.reason, 'cropped');
+    assert.equal(cutJokers.hand.uncertain, true);
+    for (const lifted of [0, 6]) {
+      const moving = await live({ hand, lifted });
+      assert.equal(moving.hand.uncertain, true);
+      assert.equal(moving.hand.reason, 'motion');
+    }
+    const impossible = await live({ target: '33333', regions: { target: [.03, .18, .97, .57] } });
+    assert.equal(impossible.target.reason, 'invalid');
+    assert.equal(impossible.target.cards, '');
+    assert.equal(await page.locator('#gvscan').count(), 0);
     assert.deepEqual(errors, []);
-    console.log('Scanner JPEG fixtures, crop, correction, validation and cancellation passed.');
+    console.log('One-shot and live JPEG rows, crops, masks, movement and corrections passed.');
   } finally {
     await browser.close();
   }
