@@ -1,0 +1,144 @@
+// Run with Node, Playwright and Chromium (set CHROMIUM for a system build).
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  try {
+    const page = await browser.newPage({ viewport: { width: 740, height: 295 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e));
+    await page.route('http://scan.invalid/', route => route.fulfill({
+      contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><title>Scan</title>'
+    }));
+    await page.goto('http://scan.invalid/');
+    const web = file => ({ path: path.join(__dirname, '..', 'web', file) });
+    await page.addStyleTag(web('scan.css'));
+    await page.addScriptTag(web('engine.js'));
+    await page.addScriptTag(web('scan.js'));
+    await page.evaluate(() => {
+      window.calls = [];
+      window.Android = {
+        capture() { calls.push('capture'); },
+        resize(expand) { calls.push(expand); }
+      };
+      window.applyScan = (field, cards) => calls.push([field, cards]);
+
+      // Synthetic overlapping cards. Alternate black/red glyphs, render the
+      // suits below, compress the type horizontally and add JPEG artifacts.
+      window.sample = ({ text, field, font, scale, y, vertical, maxCards }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1380 * scale;
+        canvas.height = 760 * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+        ctx.fillStyle = '#306055';
+        ctx.fillRect(0, 0, 1380, 760);
+        const step = 64;
+        const x0 = (1380 - step * (text.length + 1)) / 2;
+        [...text].forEach((r, i) => {
+          const x = x0 + step * i;
+          ctx.fillStyle = '#fffef8';
+          ctx.strokeStyle = '#afafaf';
+          ctx.beginPath();
+          ctx.roundRect(x, y - 46, 136, 190, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = i % 2 ? '#dd3435' : '#15233b';
+          ctx.font = font;
+          ctx.textAlign = 'center';
+          ctx.save();
+          ctx.translate(x + step / 2, y);
+          ctx.scale(.93, 1);
+          if (r === 'X' || r === 'Y') {
+            if (vertical) {
+              ctx.font = 'bold 19px sans-serif';
+              [...'JOKER'].forEach((c, j) => ctx.fillText(c, 0, -23 + j * 19));
+            } else {
+              ctx.fillText(r === 'X' ? '小' : '大', 0, 0);
+              ctx.fillText('王', 0, 48);
+            }
+          } else {
+            ctx.fillText(r === 'T' ? '10' : r, 0, 0);
+            ctx.fillText('♠♥♣♦'[i % 4], 0, 48);
+          }
+          ctx.restore();
+        });
+        Scanner.start(field, maxCards);
+        receiveScreen(canvas.toDataURL('image/jpeg', .81));
+      };
+    });
+    const open = async (text, options) => {
+      await page.evaluate(params => sample(params), {
+        text, field: 'hand', font: 'bold 44px sans-serif', scale: 1, y: 546, ...options
+      });
+      await page.waitForSelector('#gvscan .gs-result');
+    };
+    const result = () => page.locator('#gvscan [data-rank]').evaluateAll(
+      buttons => buttons.map(b => b.dataset.rank).join(''));
+    const click = name => page.locator('#gvscan [data-action="' + name + '"]').click();
+
+    for (const [text, options] of [
+      ['3456789TJQKA2'],
+      ['XY2AAKQJT998763', { font: 'bold 40px serif', scale: .89 }],
+      ['XY2AAKQJT998763', { font: '44px sans-serif', scale: .5 }],
+      ['XY2AAKQJT998763', { vertical: true }],
+      ['8', { field: 'target', y: 288 }],
+      ['QQ', { field: 'target', y: 288 }]
+    ]) {
+      await open(text, options);
+      assert.equal(await result(), text);
+      await click('cancel');
+    }
+    await page.setViewportSize({ width: 364, height: 498 });
+    await open('AKQJT');
+    const area = await page.locator('#gvscan canvas').boundingBox();
+    await page.mouse.move(area.x + area.width * .32, area.y + area.height * .65);
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width * .5, area.y + area.height * .75);
+    await page.mouse.up();
+    assert.equal(await result(), 'AKQ');
+    await click('apply');
+    assert.deepEqual(await page.evaluate(() => calls.slice(-4)), [
+      'capture', true, false, ['hand', 'QKA']
+    ]);
+    await open('AKQJT');
+    assert.equal(await result(), 'AKQ');
+    await click('reset');
+    assert.equal(await result(), 'AKQJT');
+    await page.locator('.gs-keys button').first().click();
+    await page.locator('#gvscan input').check();
+    await click('apply');
+    assert.deepEqual(await page.evaluate(() => calls.at(-1)), ['hand', '3TJQK']);
+    await open('AKQJT');
+    assert.equal(await result(), '3KQJT');
+    await click('forget');
+    await click('reset');
+    assert.equal(await result(), 'AKQJT');
+    await click('cancel');
+
+    await page.evaluate(() => { Android.isExpanded = () => true; calls.length = 0; });
+    await open('QQ', { field: 'target', y: 288, maxCards: 1 });
+    await click('apply');
+    assert.match(await page.locator('.gs-note').innerText(), /最多录入 1 张/);
+    await page.locator('.gs-keys button').last().click();
+    await click('apply');
+    assert.deepEqual(await page.evaluate(() => calls), ['capture', ['target', 'Q']]);
+
+    await open('34', { field: 'target', y: 270 });
+    await click('apply');
+    assert.match(await page.locator('.gs-note').innerText(), /牌型/);
+    await click('cancel');
+    await page.evaluate(() => { Scanner.start('target'); screenError('取消授权'); });
+    assert.equal(await page.locator('.gs-wait span').innerText(), '取消授权');
+    await page.locator('.gs-wait button').click();
+    assert.equal(await page.locator('#gvscan').count(), 0);
+    assert.deepEqual(errors, []);
+    console.log('Scanner JPEG fixtures, crop, correction, validation and cancellation passed.');
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

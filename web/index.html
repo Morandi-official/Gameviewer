@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Gameviewer · 斗地主出牌助手</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="scan.css">
+  <script defer src="engine.js"></script>
+  <script defer src="game.js"></script>
+  <script defer src="scan.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header id="bar"></header>
+  <main>
+    <section id="table" aria-label="牌局"></section>
+    <aside id="advice" aria-live="polite" aria-label="出牌建议"></aside>
+    <section id="entry" aria-label="牌面录入"></section>
+  </main>
+  <div id="toast" role="alert" hidden></div>
+  <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+  <noscript>请开启 JavaScript 或更新系统 WebView。</noscript>
+</body>
+</html>
