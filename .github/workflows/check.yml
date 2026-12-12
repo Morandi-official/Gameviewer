@@ -1,5 +1,9 @@
 name: Verify clients
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -7,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - run: node --test tests/*.test.js
@@ -24,7 +28,7 @@ jobs:
           node tests/ui.browser.cjs
           node tests/scan.browser.cjs
       - run: bash windows/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: portable
           path: dist/Gameviewer-Windows-x64.zip
@@ -40,7 +44,7 @@ jobs:
     needs: verify
     timeout-minutes: 6
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: portable
       - name: Verify the packaged UI and advisor in WebView2
@@ -58,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Open a floating window on Android 14
         shell: bash
         run: |
@@ -68,13 +72,22 @@ jobs:
           bash android/build.sh
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm; fi
-          sdkmanager "system-images;android-34;google_apis;x86_64" > /dev/null
+          sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" > /dev/null
           echo no | avdmanager create avd --force -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_4
-          emulator -avd test -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -no-metrics > emulator.log 2>&1 &
-          trap 'tail -30 emulator.log; adb logcat -d -t 300 > android.log || true' EXIT
-          timeout 240 bash -c 'adb wait-for-device; until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb start-server
+          emulator -version
+          emulator -accel-check
+          emulator -avd test -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader -camera-back none -camera-front none > emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'tail -30 emulator.log; timeout 10 adb logcat -d -t 300 > android.log || true' EXIT
+          for _ in {1..80}; do
+            kill -0 "$emulator_pid" || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           python3 tests/android.py dist/Gameviewer-Android.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: android-check

@@ -37,6 +37,26 @@ public final class OverlayService extends Service {
     static OverlayService current;
     private final Handler main = new Handler(Looper.getMainLooper());
     private FloatingPanel panel;
+    private boolean opening;
+    private final Runnable openPanel = () -> {
+        opening = false;
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return;
+        }
+        try {
+            panel = new FloatingPanel(this);
+            capture = new ScreenCapture(this, panel);
+            configureWebView(panel.web);
+            panel.show();
+            current = this;
+            panel.web.loadUrl(HOME);
+        } catch (SecurityException | WindowManager.BadTokenException e) {
+            fail("请检查悬浮窗权限和后台运行限制");
+        } catch (RuntimeException e) {
+            fail(WEBVIEW_ERROR);
+        }
+    };
     ScreenCapture capture;
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -51,22 +71,20 @@ public final class OverlayService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction()) || !Settings.canDrawOverlays(this)) {
+            main.removeCallbacks(openPanel);
+            opening = false;
             stopSelf();
         } else if (panel != null) {
             panel.collapse(false);
-        } else {
+        } else if (!opening) {
             try {
                 foreground(false);
-                panel = new FloatingPanel(this);
-                capture = new ScreenCapture(this, panel);
-                configureWebView(panel.web);
-                panel.show();
-                current = this;
-                panel.web.loadUrl(HOME);
-            } catch (SecurityException | WindowManager.BadTokenException e) {
-                fail("请检查悬浮窗权限和后台运行限制");
+                // A cold WebView can take time to start. Let the service complete
+                // its start transaction before loading the view on the UI thread.
+                opening = true;
+                main.post(openPanel);
             } catch (RuntimeException e) {
-                fail(WEBVIEW_ERROR);
+                fail("请检查悬浮窗权限和后台运行限制");
             }
         }
         return START_NOT_STICKY;
@@ -165,6 +183,7 @@ public final class OverlayService extends Service {
     }
 
     @Override public void onDestroy() {
+        main.removeCallbacks(openPanel);
         current = null;
         if (capture != null) capture.destroy();
         if (panel != null) panel.destroy();
